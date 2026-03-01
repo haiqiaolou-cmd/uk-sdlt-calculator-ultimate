@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1.0">
+  <title>UK SDLT Calculator</title>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;600&display=swap" rel="stylesheet">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.5.31/dist/jspdf.plugin.autotable.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <style>
+    :root {
+      --base: #121212;
+      --container: #1E1E1E;
+      --warm-white: #F5F5F0;
+      --sage: #8F9779;
+      --result-accent: #A3B18A;
+      --slate: #708090;
+      --slate-dark: #5a6575;
+      --secondary: #6b6b6b;
+      --breakdown-header: #5a5a5a;
+      --divider: rgba(245, 245, 240, 0.08);
+      --transition: 0.2s ease;
+    }
+    html { box-sizing: border-box; font-size: 17px; }
+    *, *:before, *:after { box-sizing: inherit; }
+    body {
+      min-height: 100vh; margin: 0;
+      font-family: 'Inter', 'Segoe UI', Arial, sans-serif;
+      background: var(--base);
+      background-image:
+        radial-gradient(ellipse 85% 75% at 50% 45%, rgba(18, 18, 18, 0.35) 0%, rgba(18, 18, 18, 0.55) 50%, rgba(18, 18, 18, 0.82) 100%),
+        url("https://images.unsplash.com/photo-1513635269975-59663e0ac1ad?w=1920&q=80");
+      background-size: cover; background-position: center; background-attachment: fixed;
+      color: var(--warm-white);
+      display: flex; justify-content: center; align-items: flex-start;
+      padding: 3em 0;
+    }
+    .container {
+      position: relative;
+      background: linear-gradient(180deg, rgba(30, 30, 30, 0.7) 0%, rgba(20, 20, 20, 0.2) 100%);
+      -webkit-backdrop-filter: blur(20px);
+      backdrop-filter: blur(20px);
+      color: var(--warm-white);
+      border-radius: 20px;
+      border: 1px solid rgba(245, 245, 240, 0.12);
+      box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.02), 0 0 80px 24px rgba(0, 0, 0, 0.2);
+      max-width: 420px; width: 95vw;
+      margin: 2em; padding: 2.8em 1.8em 2.4em 1.8em;
+      overflow: hidden;
+    }
+    h1 {
+      position: relative; text-align: center; font-size: 1.48rem; letter-spacing: 1px;
+      margin-bottom: 0.4em; margin-top: 0.5em;
+      color: var(--warm-white); font-weight: 600;
+    }
+    .byline {
+      display: block; font-size: 0.8rem; color: var(--result-accent);
+      margin: 0 0 1.6em 0; text-align: right; font-style: italic; font-weight: 400;
+      text-decoration: underline; cursor: pointer; transition: opacity 0.2s ease;
+    }
+    .byline:hover { opacity: 0.9; }
+    .form-group { margin-bottom: 2em; }
+    label {
+      font-size: 1rem; margin-bottom: 0.6em; display: block;
+      color: var(--warm-white); font-weight: 500; letter-spacing: 0.2px;
+    }
+    input[type="number"] {
+      width: 100%; padding: 0.95em 0 0.75em 0;
+      border: none; border-bottom: 1px solid transparent; border-radius: 0;
+      background: transparent; color: var(--warm-white); font-size: 1.12rem;
+      transition: box-shadow var(--transition), border-color var(--transition);
+      outline: none;
+    }
+    input[type="number"]:focus {
+      border-bottom-color: transparent;
+      box-shadow: 0 0 5px rgba(255, 255, 255, 0.1);
+    }
+    input[type="number"]::placeholder { color: rgba(245, 245, 240, 0.4); }
+    .checkbox-group { display: flex; flex-direction: column; gap: 1.2em; }
+    .checkbox-label {
+      display: flex; align-items: center; font-size: 0.95rem;
+      color: var(--warm-white); gap: 0.7em; cursor: pointer; user-select: none;
+    }
+    input[type="checkbox"] {
+      accent-color: var(--sage); width: 1.15em; height: 1.15em;
+      margin: 0; cursor: pointer; flex-shrink: 0;
+    }
+    .result-section {
+      position: relative; margin-top: 2.8em; padding: 2em 0 1em 0;
+      text-align: center; color: var(--warm-white);
+      border-top: 1px solid var(--divider);
+    }
+    .result-section > div:first-child { margin-bottom: 0.4em; font-size: 0.95rem; color: var(--warm-white); }
+    #i18nBreakdownTitle { color: var(--breakdown-header); font-weight: 500; }
+    .tax-amount {
+      font-size: 1.75rem; font-weight: 600; color: var(--result-accent);
+      margin-bottom: 1.2em; margin-top: 0.2em; letter-spacing: 1px;
+    }
+    .breakdown {
+      text-align: left; background: transparent; border-radius: 0;
+      padding: 1.2em 0 0.4em 0; margin-top: 1.2em; font-size: 0.95em; color: var(--secondary);
+    }
+    .breakdown-row {
+      display: flex; justify-content: space-between; align-items: center;
+      border-bottom: 1px solid var(--divider); padding: 0.75em 0 0.4em 0;
+    }
+    .breakdown-row:last-child { border-bottom: none; }
+    .breakdown-row span:last-child { color: var(--result-accent); }
+    .result-disclaimer {
+      font-size: 0.75rem; color: var(--secondary); margin: 1em 0 0 0;
+      text-align: center; opacity: 0.9;
+    }
+    .lang-switcher {
+      display: flex; gap: 1.5em; margin-bottom: 2em;
+      justify-content: center; flex-wrap: wrap; align-items: center;
+    }
+    .lang-switcher .checkbox-label { margin-bottom: 0; color: var(--warm-white); }
+    button, .btn {
+      background: var(--slate-dark); color: var(--warm-white); border: none;
+      padding: 0.7em 1.4em; border-radius: 8px; font-size: 1rem; font-weight: 600;
+      cursor: pointer; transition: opacity var(--transition), box-shadow var(--transition);
+    }
+    button:hover, .btn:hover { opacity: 0.9; box-shadow: 0 0 15px rgba(255, 255, 255, 0.05); }
+    .btn-pdf { margin-top: 0.8em; margin-bottom: 0.2em; }
+    @media (max-width: 500px) {
+      body { padding: 2em 0; background-attachment: scroll; }
+      .container { padding: 2em 1.2em 1.8em 1.2em; margin: 1em; }
+      h1 { font-size: 1.2rem; margin-bottom: 1.5em; }
+      .form-group { margin-bottom: 1.6em; }
+      .result-section { margin-top: 2.2em; padding-top: 1.8em; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="lang-switcher">
+      <label class="checkbox-label"><input type="checkbox" id="langChinese" checked> 中文</label>
+      <label class="checkbox-label"><input type="checkbox" id="langEnglish"> English</label>
+      <label class="checkbox-label"><input type="checkbox" id="langTurkish"> Türkçe</label>
+    </div>
+    <h1 id="i18nTitle">英国印花税 (SDLT) 计算器</h1>
+    <a href="mailto:Haiqiao.Lou@spencer-west.com" class="byline" id="i18nByline">由娄海乔制作 点此联系我</a>
+    <form id="sdlt-form" autocomplete="off" spellcheck="false">
+      <div class="form-group">
+        <label for="price" id="i18nPriceLabel">房产价格 (GBP)</label>
+        <input type="number" id="price" name="price" min="0" step="1" placeholder="如：500000" required>
+      </div>
+      <div class="form-group checkbox-group">
+        <label class="checkbox-label">
+          <input type="checkbox" id="firstTimeBuyer"><span id="i18nFirstTime">全球首套房（若本房产为您在全球购买的第一套房产，且将用于您的主要住所）</span>
+        </label>
+        <label class="checkbox-label">
+          <input type="checkbox" id="additionalProperty"><span id="i18nAdditional">非全球首套（除此房产外，您或您的配偶在世界范围内还拥有其他房产）/ 您设立公司购买并用于租赁业务</span>
+        </label>
+        <label class="checkbox-label">
+          <input type="checkbox" id="contractBeforeDate"><span id="i18nContract">2024年10月31日前交换合同（勾选则非全球首套附加税 3%，否则 5%）</span>
+        </label>
+        <label class="checkbox-label">
+          <input type="checkbox" id="overseasBuyer"><span id="i18nOverseas">您是海外买家（在交房前365天内未在英国居住超过183天）</span>
+        </label>
+      </div>
+    </form>
+
+    <div class="result-section" id="resultSection" style="display:none;">
+      <div id="i18nTotalLabel">总税额:</div>
+      <div class="tax-amount" id="totalTax">£0</div>
+      <button type="button" class="btn btn-pdf" id="btnPdf">生成 PDF 报告</button>
+      <div style="margin-top:.5em;" id="i18nBreakdownTitle">税率阶梯明细：</div>
+      <div class="breakdown" id="taxBreakdown"></div>
+      <p class="result-disclaimer" id="i18nResultDisclaimer">此结果仅为估算，不能替代专业的法律建议。</p>
+    </div>
+  </div>
+  <script>
+    const TIERS = [
+      { threshold: 0, rate: 0, label: "£0 – £125,000" },
+      { threshold: 125000, rate: 2, label: "£125,001 – £250,000" },
+      { threshold: 250000, rate: 5, label: "£250,001 – £925,000" },
+      { threshold: 925000, rate: 10, label: "£925,001 – £1,500,000" },
+      { threshold: 1500000, rate: 12, label: "£1,500,001+" }
+    ];
+    const FIRST_TIME_TIERS = [
+      { threshold: 0, rate: 0, label: "£0 – £300,000" },
+      { threshold: 300000, rate: 5, label: "£300,001 – £500,000" }
+    ];
+    const firstTimeLimit = 500000;
+
+    const I18N = {
+      zh: {
+        title: "英国印花税 (SDLT) 计算器",
+        priceLabel: "房产价格 (GBP)",
+        pricePlaceholder: "如：500000",
+        firstTime: "全球首套房（若本房产为您在全球购买的第一套房产，且将用于您的主要住所）",
+        additional: "非全球首套（除此房产外，您或您的配偶在世界范围内还拥有其他房产）/ 您设立公司购买并用于租赁业务",
+        contractBefore: "2024年10月31日前交换合同（勾选则非全球首套附加税 3%，否则 5%）",
+        overseas: "您是海外买家（在交房前365天内未在英国居住超过183天）",
+        totalLabel: "总税额:",
+        breakdownTitle: "税率阶梯明细：",
+        surchargeAdditional: "额外房产附加税",
+        surchargeOverseas: "海外买家附加税",
+        pdfButton: "生成 PDF 报告",
+        byline: "由娄海乔制作 点此联系我",
+        pdfPreparedBy: "Haiqiao Lou (Spencer West) 制作",
+        pdfReportTitle: "英国印花税 (SDLT) 估算报告",
+        pdfPropertyPrice: "房产总价 (GBP)：",
+        pdfOptionsTitle: "选项情况：",
+        pdfOptFirstHome: "全球首套房",
+        pdfOptAdditional: "额外房产",
+        pdfOptContract: "2024年10月31日前交换合同",
+        pdfOptOverseas: "海外买家",
+        pdfYes: "是",
+        pdfNo: "否",
+        pdfTableBand: "税率阶梯/附加税",
+        pdfTableAmount: "金额 (£)",
+        pdfTotal: "总税额：",
+        pdfDisclaimer: "此结果仅为估算，不能替代专业的法律建议。"
+      },
+      en: {
+        title: "UK SDLT Calculator",
+        priceLabel: "Property price (GBP)",
+        pricePlaceholder: "e.g. 500000",
+        firstTime: "Global first home (if this is your first property worldwide and will be your main residence)",
+        additional: "Not global first (you or your spouse own other property worldwide besides this one) / or you purchase as corporate bodies for property rental business",
+        contractBefore: "Contract exchanged before 31 Oct 2024 (3% surcharge if yes, otherwise 5%)",
+        overseas: "Overseas buyer (you have not lived in the UK for more than 183 days in the 365 days before completion)",
+        totalLabel: "Total tax:",
+        breakdownTitle: "Rate band breakdown:",
+        surchargeAdditional: "Additional Property Surcharge",
+        surchargeOverseas: "Overseas Buyer Surcharge",
+        pdfButton: "Download PDF Report",
+        byline: "Prepared by Haiqiao Lou · Contact me",
+        pdfPreparedBy: "Prepared by Haiqiao Lou (Spencer West)",
+        pdfReportTitle: "UK SDLT Estimate Report",
+        pdfPropertyPrice: "Property price (GBP):",
+        pdfOptionsTitle: "Options:",
+        pdfOptFirstHome: "Global first home",
+        pdfOptAdditional: "Additional property",
+        pdfOptContract: "Contract before 31 Oct 2024",
+        pdfOptOverseas: "Overseas buyer",
+        pdfYes: "Yes",
+        pdfNo: "No",
+        pdfTableBand: "Band / Surcharge",
+        pdfTableAmount: "Amount (£)",
+        pdfTotal: "Total SDLT:",
+        pdfDisclaimer: "This is an estimate only and does not replace professional legal advice."
+      },
+      tr: {
+        title: "İngiltere Damga Vergisi (SDLT) Hesaplayıcı",
+        priceLabel: "Mülk fiyatı (GBP)",
+        pricePlaceholder: "Örn: 500000",
+        firstTime: "Küresel ilk konut (bu mülk dünya çapında satın aldığınız ilk mülkse ve ana ikametgahınız olarak kullanılacaksa)",
+        additional: "Küresel ilk konut değil (bu mülk dışında sizin veya eşinizin dünya çapında başka mülkü varsa) / veya şirket kurarak satın alıp kiralama işi için kullanıyorsunuz",
+        contractBefore: "31 Ekim 2024'ten önce sözleşme imzalandı (%3 ek vergi; aksi halde %5)",
+        overseas: "Yurt dışı alıcı (teslimden önceki 365 günde İngiltere'de 183 günden fazla ikamet etmediniz)",
+        totalLabel: "Toplam vergi:",
+        breakdownTitle: "Vergi dilimi ayrıntıları:",
+        surchargeAdditional: "Ek Mülk Ek Vergisi",
+        surchargeOverseas: "Yurt Dışı Alıcı Ek Vergisi",
+        pdfButton: "İndir PDF",
+        byline: "Hazırlayan: Haiqiao Lou · Bana ulaşın",
+        pdfPreparedBy: "Hazırlayan: Haiqiao Lou (Spencer West)",
+        pdfReportTitle: "İngiltere SDLT Tahmin Raporu",
+        pdfPropertyPrice: "Mülk fiyatı (GBP):",
+        pdfOptionsTitle: "Seçenekler:",
+        pdfOptFirstHome: "Küresel ilk konut",
+        pdfOptAdditional: "Ek mülk",
+        pdfOptContract: "31 Ekim 2024 öncesi sözleşme",
+        pdfOptOverseas: "Yurt dışı alıcı",
+        pdfYes: "Evet",
+        pdfNo: "Hayır",
+        pdfTableBand: "Dilim / Ek vergi",
+        pdfTableAmount: "Tutar (£)",
+        pdfTotal: "Toplam SDLT:",
+        pdfDisclaimer: "Bu yalnızca bir tahmindir, profesyonel hukuki danışmanlığın yerini tutmaz."
+      }
+    };
+
+    let currentLang = 'zh';
+    const priceInput = document.getElementById('price');
+    const firstTimeEl = document.getElementById('firstTimeBuyer');
+    const additionalEl = document.getElementById('additionalProperty');
+    const contractEl = document.getElementById('contractBeforeDate');
+    const overseasEl = document.getElementById('overseasBuyer');
+    const langChineseEl = document.getElementById('langChinese');
+    const langEnglishEl = document.getElementById('langEnglish');
+    const langTurkishEl = document.getElementById('langTurkish');
+    const resultSection = document.getElementById('resultSection');
+    const totalTaxEl = document.getElementById('totalTax');
+    const breakdownEl = document.getElementById('taxBreakdown');
+
+    function applyLanguage(lang) {
+      currentLang = lang;
+      const t = I18N[lang] || I18N.zh;
+      document.title = t.title;
+      document.getElementById('i18nTitle').textContent = t.title;
+      var bylineEl = document.getElementById('i18nByline');
+      if (bylineEl && t.byline) bylineEl.textContent = t.byline;
+      var disclaimerEl = document.getElementById('i18nResultDisclaimer');
+      if (disclaimerEl && t.pdfDisclaimer) disclaimerEl.textContent = t.pdfDisclaimer;
+      document.getElementById('i18nPriceLabel').textContent = t.priceLabel;
+      priceInput.placeholder = t.pricePlaceholder;
+      document.getElementById('i18nFirstTime').textContent = t.firstTime;
+      document.getElementById('i18nAdditional').textContent = t.additional;
+      document.getElementById('i18nContract').textContent = t.contractBefore;
+      document.getElementById('i18nOverseas').textContent = t.overseas;
+      document.getElementById('i18nTotalLabel').textContent = t.totalLabel;
+      document.getElementById('i18nBreakdownTitle').textContent = t.breakdownTitle;
+      var btnPdf = document.getElementById('btnPdf');
+      if (btnPdf && t.pdfButton) btnPdf.textContent = t.pdfButton;
+      updateTax();
+    }
+
+    langChineseEl.addEventListener('change', function() {
+      if (this.checked) { langEnglishEl.checked = false; langTurkishEl.checked = false; applyLanguage('zh'); }
+      else if (!langEnglishEl.checked && !langTurkishEl.checked) applyLanguage('zh');
+    });
+    langEnglishEl.addEventListener('change', function() {
+      if (this.checked) { langChineseEl.checked = false; langTurkishEl.checked = false; applyLanguage('en'); }
+      else if (!langChineseEl.checked && !langTurkishEl.checked) applyLanguage('zh');
+    });
+    langTurkishEl.addEventListener('change', function() {
+      if (this.checked) { langChineseEl.checked = false; langEnglishEl.checked = false; applyLanguage('tr'); }
+      else if (!langChineseEl.checked && !langEnglishEl.checked) applyLanguage('zh');
+    });
+
+    [priceInput, firstTimeEl, additionalEl, contractEl, overseasEl].forEach(el => {
+      if (el) { el.addEventListener('input', updateTax); el.addEventListener('change', updateTax); }
+    });
+
+    function updateTax() {
+      let price = parseFloat(priceInput.value.replace(/,/g,''));
+      if (isNaN(price) || price < 1) {
+        resultSection.style.display = "none";
+        totalTaxEl.textContent = "£0";
+        breakdownEl.innerHTML = "";
+        return;
+      }
+      const isFirstTime = firstTimeEl.checked;
+      const isAdditional = additionalEl.checked;
+      const contractBefore = contractEl.checked;
+      const isOverseas = overseasEl.checked;
+      let additionalRate = isAdditional ? (contractBefore ? 3 : 5) : 0;
+      let useFirstTime = isFirstTime && !isAdditional && price <= firstTimeLimit;
+      let tiers = useFirstTime ? FIRST_TIME_TIERS : TIERS;
+      let breakdownRows = [];
+      let breakdownDataForPdf = [];
+      let totalTax = 0;
+      let remaining = price;
+
+      if (useFirstTime) {
+        for (let i = 0; i < tiers.length; i++) {
+          let { threshold, rate, label } = tiers[i];
+          let nextThreshold = (i < tiers.length - 1) ? tiers[i + 1].threshold : firstTimeLimit;
+          let taxable = Math.max(0, Math.min(remaining, nextThreshold - threshold));
+          let bandTax = taxable * rate / 100;
+          if (taxable > 0) {
+            let desc = `(${label}) @ ${rate}%`, val = '£' + formatMoney(bandTax);
+            breakdownRows.push(breakdownRow(desc, val));
+            breakdownDataForPdf.push({ desc, value: val });
+          }
+          totalTax += bandTax;
+          remaining -= taxable;
+        }
+        if (price > firstTimeLimit) {
+          let extra = price - firstTimeLimit;
+          let extraBreak = getNonFirstTimeBreakdown(extra, additionalRate, firstTimeLimit);
+          extraBreak.rows.forEach(row => {
+            breakdownRows.push(breakdownRow(`(£${firstTimeLimit + 1}+) ${row.desc}`, row.value));
+            breakdownDataForPdf.push({ desc: `(£${firstTimeLimit + 1}+) ${row.desc}`, value: row.value });
+          });
+          totalTax += extraBreak.tax;
+        }
+      } else {
+        for (let i = 0; i < tiers.length; i++) {
+          let { threshold, rate, label } = tiers[i];
+          let nextThreshold = (i < tiers.length - 1) ? tiers[i + 1].threshold : 1e12;
+          let taxable = Math.max(0, Math.min(price - threshold, nextThreshold - threshold));
+          let bandTax = taxable > 0 ? taxable * rate / 100 : 0;
+          if (taxable > 0) {
+            let desc = `(${label}) @ ${rate}%`, val = '£' + formatMoney(bandTax);
+            breakdownRows.push(breakdownRow(desc, val));
+            breakdownDataForPdf.push({ desc, value: val });
+          }
+          totalTax += bandTax;
+        }
+      }
+
+      if (isAdditional) {
+        let extraTax = price * additionalRate / 100;
+        const t = I18N[currentLang] || I18N.zh;
+        let descPlain = t.surchargeAdditional + ' @ ' + additionalRate + '%';
+        breakdownRows.push(breakdownRow('<strong>' + t.surchargeAdditional + '</strong> @ ' + additionalRate + '%', '£' + formatMoney(extraTax)));
+        breakdownDataForPdf.push({ desc: descPlain, value: '£' + formatMoney(extraTax) });
+        totalTax += extraTax;
+      }
+      if (isOverseas) {
+        let overseasTax = price * 2 / 100;
+        const t = I18N[currentLang] || I18N.zh;
+        let descPlain = t.surchargeOverseas + ' @ 2%';
+        breakdownRows.push(breakdownRow('<strong>' + t.surchargeOverseas + '</strong> @ 2%', '£' + formatMoney(overseasTax)));
+        breakdownDataForPdf.push({ desc: descPlain, value: '£' + formatMoney(overseasTax) });
+        totalTax += overseasTax;
+      }
+
+      resultSection.style.display = '';
+      totalTaxEl.textContent = '£' + formatMoney(totalTax);
+      breakdownEl.innerHTML = breakdownRows.join('');
+      window.lastSDLTResult = {
+        totalTax,
+        breakdown: breakdownDataForPdf,
+        price,
+        isFirstTime,
+        isAdditional,
+        contractBefore,
+        isOverseas
+      };
+    }
+
+    function getNonFirstTimeBreakdown(amount, addRate, offset) {
+      let rows = [], tax = 0, left = amount;
+      for (let i = 0; i < TIERS.length; i++) {
+        let { threshold, rate, label } = TIERS[i];
+        let bandStart = Math.max(threshold, offset || 0);
+        if (bandStart >= threshold) {
+          let nextThreshold = (i < TIERS.length - 1) ? TIERS[i + 1].threshold : 1e12;
+          let taxable = Math.max(0, Math.min(left, nextThreshold - bandStart));
+          let bandTax = taxable > 0 ? taxable * rate / 100 : 0;
+          if (taxable > 0) {
+            let showLabel = '(' + label.replace(/^.+–\s*/, '£' + (bandStart + 1) + ' – ') + ')';
+            rows.push({ desc: showLabel + ' @ ' + rate + '%', value: '£' + formatMoney(bandTax) });
+          }
+          tax += bandTax;
+          left -= taxable;
+          offset = (offset || 0) + taxable;
+        }
+        if (left <= 0) break;
+      }
+      return { rows, tax };
+    }
+
+    function breakdownRow(label, value) {
+      return '<div class="breakdown-row"><span>' + label + '</span><span style="color:var(--result-accent);font-weight:600;">' + value + '</span></div>';
+    }
+
+    function formatMoney(num) {
+      return num.toLocaleString('en-GB', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+    }
+
+    function pdfSafe(str) {
+      if (str == null || str === '') return '';
+      return String(str)
+        .replace(/ğ/g, 'g').replace(/Ğ/g, 'G')
+        .replace(/ş/g, 's').replace(/Ş/g, 'S')
+        .replace(/ı/g, 'i').replace(/İ/g, 'I')
+        .replace(/ü/g, 'u').replace(/Ü/g, 'U')
+        .replace(/ö/g, 'o').replace(/Ö/g, 'O')
+        .replace(/ç/g, 'c').replace(/Ç/g, 'C');
+    }
+
+    function downloadPDF() {
+      const data = window.lastSDLTResult;
+      if (!data || !data.breakdown || data.breakdown.length === 0) return;
+      var t = I18N[currentLang] || I18N.zh;
+      var isZh = currentLang === 'zh';
+
+      if (isZh && typeof html2canvas === 'function') {
+        buildChinesePDF(data, t);
+        return;
+      }
+
+      var isTr = currentLang === 'tr';
+      var safe = function(s) { return isTr ? pdfSafe(s) : (s || ''); };
+
+      const { jsPDF } = window.jspdf;
+      const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+      const pageW = doc.internal.pageSize.getWidth();
+
+      doc.setFontSize(11);
+      doc.text(safe(t.pdfPreparedBy), 14, 18);
+      doc.setFontSize(9);
+      doc.text('Haiqiao.Lou@spencer-west.com', 14, 24);
+      doc.setFontSize(10);
+      doc.text(safe(t.pdfReportTitle), 14, 30);
+
+      let y = 38;
+      doc.setFontSize(10);
+      doc.text(safe(t.pdfPropertyPrice) + ' £' + formatMoney(data.price), 14, y);
+      y += 7;
+      doc.text(safe(t.pdfOptionsTitle), 14, y);
+      y += 6;
+      var yesNo = function(v) { return v ? t.pdfYes : t.pdfNo; };
+      doc.text(safe(t.pdfOptFirstHome) + ': ' + safe(yesNo(data.isFirstTime)), 18, y); y += 5;
+      doc.text(safe(t.pdfOptAdditional) + ': ' + safe(yesNo(data.isAdditional)), 18, y); y += 5;
+      doc.text(safe(t.pdfOptContract) + ': ' + safe(yesNo(data.contractBefore)), 18, y); y += 5;
+      doc.text(safe(t.pdfOptOverseas) + ': ' + safe(yesNo(data.isOverseas)), 18, y); y += 6;
+
+      var tableData = data.breakdown.map(function(r) { return [safe(r.desc), r.value]; });
+      doc.autoTable({
+        startY: y,
+        head: [[safe(t.pdfTableBand), safe(t.pdfTableAmount)]],
+        body: tableData,
+        theme: 'grid',
+        headStyles: { fillColor: [90, 90, 90] },
+        margin: { left: 14 },
+        tableWidth: pageW - 28
+      });
+      y = doc.lastAutoTable.finalY + 12;
+      doc.setFontSize(12);
+      doc.setFont(undefined, 'bold');
+      doc.text(safe(t.pdfTotal) + ' £' + formatMoney(data.totalTax), 14, y);
+
+      var disclaimer = t.pdfDisclaimer;
+      var totalPages = doc.internal.getNumberOfPages();
+      for (var p = 1; p <= totalPages; p++) {
+        doc.setPage(p);
+        doc.setFontSize(7);
+        doc.setFont(undefined, 'normal');
+        doc.text(safe(disclaimer), pageW / 2, doc.internal.pageSize.getHeight() - 8, { align: 'center' });
+      }
+      doc.save('SDLT-Estimate-' + new Date().toISOString().slice(0, 10) + '.pdf');
+    }
+
+    function buildChinesePDF(data, t) {
+      var yesNo = function(v) { return v ? t.pdfYes : t.pdfNo; };
+      var rows = data.breakdown.map(function(r) {
+        return '<tr><td style="padding:6px 10px;border-bottom:1px solid #eee;">' + r.desc + '</td><td style="padding:6px 10px;border-bottom:1px solid #eee;text-align:right;font-weight:600;">' + r.value + '</td></tr>';
+      }).join('');
+      var html = '<div id="pdf-zh-wrap" style="position:fixed;left:-9999px;top:0;width:210mm;background:#fff;color:#222;font-family:\'Noto Sans SC\',sans-serif;padding:24px;font-size:14px;line-height:1.5;box-sizing:border-box;">' +
+        '<div style="font-size:12px;color:#555;margin-bottom:2px;">' + t.pdfPreparedBy + '</div>' +
+        '<div style="font-size:11px;color:#666;margin-bottom:12px;"><a href="mailto:Haiqiao.Lou@spencer-west.com" style="color:#1a73e8;">Haiqiao.Lou@spencer-west.com</a></div>' +
+        '<h2 style="font-size:18px;margin:0 0 20px 0;font-weight:600;">' + t.pdfReportTitle + '</h2>' +
+        '<p style="margin:0 0 12px 0;"><strong>' + t.pdfPropertyPrice + '</strong> £' + formatMoney(data.price) + '</p>' +
+        '<p style="margin:0 0 6px 0;font-weight:600;">' + t.pdfOptionsTitle + '</p>' +
+        '<p style="margin:0 0 4px 0;padding-left:12px;">' + t.pdfOptFirstHome + ': ' + yesNo(data.isFirstTime) + '</p>' +
+        '<p style="margin:0 0 4px 0;padding-left:12px;">' + t.pdfOptAdditional + ': ' + yesNo(data.isAdditional) + '</p>' +
+        '<p style="margin:0 0 4px 0;padding-left:12px;">' + t.pdfOptContract + ': ' + yesNo(data.contractBefore) + '</p>' +
+        '<p style="margin:0 0 16px 0;padding-left:12px;">' + t.pdfOptOverseas + ': ' + yesNo(data.isOverseas) + '</p>' +
+        '<table style="width:100%;border-collapse:collapse;margin-bottom:16px;font-size:13px;">' +
+        '<thead><tr style="background:#333;color:#fff;"><th style="padding:8px 10px;text-align:left;">' + t.pdfTableBand + '</th><th style="padding:8px 10px;text-align:right;">' + t.pdfTableAmount + '</th></tr></thead><tbody>' + rows + '</tbody></table>' +
+        '<p style="font-size:16px;font-weight:600;margin:0 0 24px 0;">' + t.pdfTotal + ' £' + formatMoney(data.totalTax) + '</p>' +
+        '<p style="font-size:11px;color:#666;margin:0;border-top:1px solid #eee;padding-top:12px;">' + t.pdfDisclaimer + '</p>' +
+        '</div>';
+      var wrap = document.createElement('div');
+      wrap.innerHTML = html;
+      document.body.appendChild(wrap.firstElementChild);
+      var el = document.getElementById('pdf-zh-wrap');
+      function doCapture() {
+        html2canvas(el, { scale: 2, useCORS: true, logging: false }).then(function(canvas) {
+          try {
+            var imgData = canvas.toDataURL('image/png');
+            var jsPDF = (window.jspdf && window.jspdf.jsPDF) ? window.jspdf.jsPDF : window.jspdf;
+            var doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+            var pageW = doc.internal.pageSize.getWidth();
+            var pageH = doc.internal.pageSize.getHeight();
+            var imgW = pageW;
+            var imgH = (canvas.height * pageW) / canvas.width;
+            if (imgH > pageH) { imgW = (pageH * canvas.width) / canvas.height; imgH = pageH; }
+            doc.addImage(imgData, 'PNG', 0, 0, imgW, imgH);
+            doc.save('SDLT-Estimate-' + new Date().toISOString().slice(0, 10) + '.pdf');
+          } finally {
+            if (el && el.parentNode) el.parentNode.removeChild(el);
+          }
+        });
+      }
+      if (document.fonts && document.fonts.ready) document.fonts.ready.then(doCapture);
+      else setTimeout(doCapture, 400);
+    }
+
+    document.getElementById('btnPdf').addEventListener('click', function() {
+      if (window.lastSDLTResult) downloadPDF();
+    });
+
+    updateTax();
+  </script>
+</body>
+</html>
